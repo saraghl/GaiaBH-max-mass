@@ -1,0 +1,10 @@
+# Steps 2-3 (COSMIC). COSMIC runs on Linux and macOS; on Windows use WSL.
+#     conda env create -f environment-cosmic.yml && conda activate cosmic
+name: cosmic
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - cosmic-popsynth==4.3.2

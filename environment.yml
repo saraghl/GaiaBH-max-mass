@@ -1,0 +1,20 @@
+# Steps 1 and 4-6 (pool, calibration, scans, figures) and the tests.
+#     conda env create -f environment.yml && conda activate gaia-bh-maxmass
+# Versions used for the paper (the scans ran with dynesty 3.2.0).
+name: gaia-bh-maxmass
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy=1.26.4
+  - scipy=1.17.1
+  - pandas=3.0.6
+  - matplotlib=3.11.2
+  - pyyaml=6.0.3
+  - corner=2.3.0
+  - emcee=3.1.6
+  - astroquery=0.4.11
+  - pytest=9.1.1
+  - pip
+  - pip:
+      - dynesty==3.2.0

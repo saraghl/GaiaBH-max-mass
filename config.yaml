@@ -1,0 +1,133 @@
+# Forecast of the maximum black-hole (BH) mass against metallicity from Gaia DR4/DR5 BH binaries.
+#
+# Population model:
+#   p(m | [M/H]) ∝ m^(-alpha) * S(m; m_min, delta_m) * Theta(m_max([M/H]) - m)
+#   m_max([M/H]) = [L^(-n) + m_cap^(-n)]^(-1/n),   L = m0 + beta [M/H]
+#   [M/H] = log10(Z / Z_sun), Z_sun = 0.014 (the code's `feh` columns hold [M/H])
+# Free: alpha, m0, beta, m_cap.   Fixed: m_min, delta_m, n (smooth_n).
+#
+# The base settings below are those of the paper. Each entry of `runs` changes only the Gaia
+# release and, for the metal-poor scenarios, the metal-poor share of the host pool. Choose a
+# run with the environment variable PISN_RUN (scripts/05_scans.py).
+
+seed: 42
+
+# Reference ("true") values used to draw the mock catalogs (scripts/04_calibrate.py, rapid
+# recipe): alpha, m0, beta from the fit without the ceiling (`rapid line`), m_cap from the
+# fit with it (`rapid n=40`, highest-likelihood point; its 90% interval is 44.2-90.7).
+truth:
+  alpha: 1.55
+  m0: 13.26       # Msun, L at [M/H] = 0
+  beta: -24.31    # Msun per dex
+  m_cap: 45.14    # Msun, ceiling (pair-instability limit)
+
+# Not fitted: kept at these values in the mocks and in the fit
+fixed:
+  m_min: 5.2      # Msun, lightest COSMIC rapid BH (5.70) - delta_m
+  delta_m: 0.5    # Msun
+  smooth_n: 40    # sharpness n of the join between L and m_cap
+
+# Host stars: Gaia DR3 stars with XP metallicities (Andrae et al. 2023, table 1) and a FLAME
+# mass, made by scripts/01_pool.py. A relative path is taken from the repository root; the
+# environment variable PISN_POOL overrides it (e.g. on a cluster).
+companions:
+  extract: data/dr3_flame_pool.npz
+  # Metal-poor share of the pool: null = the real pool (1.9% below [M/H] = -1). A number f
+  # keeps every star below poor_cut and a random subset of the others, so that a share f is
+  # metal-poor (lib_mock.thin_pool). Used by the dr5_poor* runs.
+  poor_fraction: null
+  poor_cut: -1.0
+
+# Number of detected systems per catalog (overwritten by scan.n_detected in the scans)
+catalog:
+  n_detected: 35
+
+# Orbits, drawn independently of the BH mass
+orbits:
+  m_star: 1.0                  # Msun, fallback only (the pool carries each star's FLAME mass)
+  period_days: [100, 4000]     # log-uniform
+  ecc: [0.0, 0.9]              # uniform; orientation isotropic
+
+# Detection cuts of Nagarajan et al. (2025): parallax/sigma > 5 and a0/sigma_a0 > 5, with
+# the predicted RUWE above 1.4 (Lam et al. 2025, Eqs. 3-4) and periods below about one baseline
+gaia:
+  release: DR4                    # set by each run
+  selection: true
+  baseline_months: {DR3: 34, DR4: 66, DR5: 126}   # precision scales as 1/sqrt(months)
+  cuts: loose
+  ruwe_min: 1.4
+  min_parallax_snr: 5
+  min_a0_snr: 5
+  sigma_a0_over_sigma_parallax: 1.0
+  max_period_days: {DR3: 1000, DR4: 2000, DR5: 4000}
+
+# Measurement errors of the detected systems
+errors:
+  enabled: true
+  mass_fraction: 0.03             # sigma_M / M for every BH (Gaia BH1-BH3: 1.9-3.8%)
+  mass_parallax_factor: 3.0       # used only if mass_fraction is null
+  mass_floor: 0.05                # used only if mass_fraction is null
+  feh: 0.0                        # [M/H] treated as exact
+  n_mass_samples: 500             # posterior samples per BH mass
+
+# Fit: the line is sampled at the catalog's mean [M/H] (m0c, flat prior) and converted back
+# to m0 at [M/H] = 0 (lib_model.run_nested).
+fit:
+  center: catalog
+
+# Priors: flat inside these bounds (m0c replaces m0 when fit.center = catalog)
+priors:
+  alpha: [-2.0, 8.0]
+  m0: [5.0, 100.0]
+  beta: [-60.0, 60.0]
+  m_cap: [30.0, 60.0]   # Msun, flat (45 +- 15)
+  m0c: [5.0, 100.0]
+
+# Selection function: epsilon = the detected fraction of the population, averaged over every
+# pool star in [M/H] bins (lib_mock.pool_selection_table, lib_model.log_epsilon)
+selection_function:
+  method: epsilon
+  feh_bin: 0.05                  # dex
+  mass_range: [5.0, 300.0]       # Msun, grid of P_det
+  n_mass: 80
+  n_orbits: 2000                 # used only by the per-star method (not used)
+
+# Mass-integral points (uniform in ln m) in the normalisation
+n_grid: 64
+
+# Scans: 10 catalogs at each N, each fitted with dynesty
+scan:
+  n_detected: [3, 5, 10, 20, 30, 45, 70, 100]
+  n_mocks: 10
+
+# Parallel fits: SLURM_CPUS_PER_TASK on a cluster, else this, else every core
+n_processes: 4
+
+paths:
+  scan: results/scan.npz
+
+runs:
+  dr4:
+    gaia: {release: DR4}
+    paths: {scan: results/dr4.npz}
+  dr5:
+    gaia: {release: DR5}
+    paths: {scan: results/dr5.npz}
+  # Metal-poor scenarios (stand-in for metal-poor stars hosting BHs more often): DR5 with the
+  # pool thinned to a share of 30, 50, 70 or 90% below [M/H] = -1
+  dr5_poor30:
+    gaia: {release: DR5}
+    companions: {poor_fraction: 0.3}
+    paths: {scan: results/dr5_poor30.npz}
+  dr5_poor50:
+    gaia: {release: DR5}
+    companions: {poor_fraction: 0.5}
+    paths: {scan: results/dr5_poor50.npz}
+  dr5_poor70:
+    gaia: {release: DR5}
+    companions: {poor_fraction: 0.7}
+    paths: {scan: results/dr5_poor70.npz}
+  dr5_poor90:
+    gaia: {release: DR5}
+    companions: {poor_fraction: 0.9}
+    paths: {scan: results/dr5_poor90.npz}
