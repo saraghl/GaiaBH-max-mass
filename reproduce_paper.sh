@@ -67,6 +67,6 @@ if [[ ${1:-} != figures ]]; then
 fi
 
 echo "figures (written to ../paper/jay_plots if it exists, else figures/; PISN_FIGDIR overrides)"
-for f in fig_dr4_mmax fig_corner fig_cosmic_prescriptions fig_mpi fig_calibration; do
+for f in fig_dr4_mmax fig_corner fig_cosmic_prescriptions fig_mpi fig_calibration fig_selection; do
     "$PY" "dr4_fit/$f.py" 2>&1 | grep -E "Saved|Error" || { echo "  $f failed"; exit 1; }
 done
