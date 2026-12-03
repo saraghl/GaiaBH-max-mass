@@ -10,7 +10,9 @@ et al. (2021, MNRAS 504, 146), Fig. 3; the functional form is our own parametriz
 
 Fitted: theta = (alpha, m0, beta, m_cap). Fixed: m_min, delta_m. A 3-element theta
 (alpha, m0, beta) means m_cap = infinity, i.e. the straight-line model of the peak_mass
-project; every function below accepts both lengths.
+project; a 5-element theta (alpha, m0, beta, m_cap, alpha1) lets the slope run with
+metallicity, alpha(Z) = alpha + alpha1 [M/H] (alpha is the slope at [M/H] = 0; alpha1 = 0
+otherwise). Every function below accepts all three lengths.
 
 Priors: flat inside the bounds of cfg["priors"]; optional Gaussian factors from
 cfg["gauss_priors"] = {name: [mean, sigma]} (e.g. a GW-informed prior on m_cap). Not used
@@ -47,6 +49,7 @@ from scipy.optimize import minimize
 
 PARAM_NAMES = ("alpha", "m0", "beta", "m_cap")
 PARAM_NAMES_LINE = ("alpha", "m0", "beta")          # the peak_mass model (m_cap = infinity)
+PARAM_NAMES_SLOPE = PARAM_NAMES + ("alpha1",)       # alpha(Z) = alpha + alpha1 [M/H]
 
 
 # ---------------------------------------------------------------- population model
@@ -137,12 +140,19 @@ def _columns(theta):
 
 
 def _unpack(theta):
-    """(alpha, m0, beta, m_cap) as (W, 1) columns; m_cap = infinity for a 3-element theta.
-    Also report if input was 1-D."""
+    """(alpha, m0, beta, m_cap, alpha1) as (W, 1) columns; m_cap = infinity for a 3-element
+    theta, alpha1 = 0 for a 3- or 4-element one. Also report if input was 1-D."""
     cols, single = _columns(theta)
     if len(cols) == 3:
         cols.append(np.full_like(cols[0], np.inf))
+    if len(cols) == 4:
+        cols.append(np.zeros_like(cols[0]))
     return cols, single
+
+
+def alpha_of_feh(alpha, alpha1, feh):
+    """The slope at metallicity feh: alpha + alpha1 [M/H] (broadcast)."""
+    return alpha + alpha1 * feh
 
 
 def likelihood_data(feh, m_obs, samples, m_grid, pdet, m_min, delta_m, pool=None,
@@ -216,12 +226,12 @@ def log_likelihood(theta, data, m_min, delta_m, n_grid):
 
     Both should be divided by the normalisation of p(m | Z_i); it is the same number
     on top and bottom, so it cancels. P_det appears only in the denominator."""
-    (alpha, m0, beta, m_cap), single = _unpack(theta)
+    (alpha, m0, beta, m_cap, alpha1), single = _unpack(theta)
     if "feh_s" in data:
         # [M/H] errors (Mandel, Farr & Gair 2019 Eq. 10 with theta = (m, [M/H]))
         fs = data["feh_s"][None]                                                  # (1, N, S)
         m_max_s = m_max_of_feh(fs, m0[..., None], beta[..., None], m_cap[..., None])  # (W, N, S)
-        a = alpha[..., None]
+        a = alpha_of_feh(alpha[..., None], alpha1[..., None], fs)                # (W, N, S)
         terms = data["base"][None] * np.exp(-a * data["ln_pts"][None])
         with np.errstate(divide="ignore", invalid="ignore"):
             per_sample = terms * data["feh_w"][None] / norm_below(m_max_s, a, m_min, delta_m)
@@ -232,15 +242,17 @@ def log_likelihood(theta, data, m_min, delta_m, n_grid):
         return ll[0] if single else ll
 
     m_max = m_max_of_feh(data["feh"][None, :], m0, beta, m_cap)          # (W, N)
+    a_i = alpha_of_feh(alpha, alpha1, data["feh"][None, :])               # (W, N)
 
     below = data["pts"][None, :, :] <= m_max[..., None]                   # (W, N, S)
-    terms = data["base"][None] * np.exp(-alpha[..., None] * data["ln_pts"][None])
+    terms = data["base"][None] * np.exp(-a_i[..., None] * data["ln_pts"][None])
     numerator = np.mean(np.where(below, terms, 0.0), axis=-1)
 
     if data["pool"] is not None or data.get("pdet_one"):
         # nothing is missed: the denominator is just the normalisation of p(m | Z)
         fu = data["feh_unique"][None, :]
-        denominator = norm_below(m_max_of_feh(fu, m0, beta, m_cap), alpha,
+        denominator = norm_below(m_max_of_feh(fu, m0, beta, m_cap),
+                                 alpha_of_feh(alpha, alpha1, fu),
                                  m_min, delta_m)[:, data["feh_index"]]
     else:
         # on a grid uniform in ln m that ends exactly at each maximum mass;
@@ -249,7 +261,7 @@ def log_likelihood(theta, data, m_min, delta_m, n_grid):
         span = np.log(m_max) - ln_lo                 # > 0: the prior keeps m_max above m_min
         ln_m = ln_lo + span[..., None] * np.linspace(0.0, 1.0, n_grid)   # (W, N, K)
         integrand = (smoothing(np.exp(ln_m), m_min, delta_m)
-                     * np.exp((1.0 - alpha[..., None]) * ln_m) * interp_pdet(data, ln_m))
+                     * np.exp((1.0 - a_i[..., None]) * ln_m) * interp_pdet(data, ln_m))
         denominator = trapz_last(integrand, span / (n_grid - 1))
 
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -272,14 +284,15 @@ def log_epsilon(theta, pool, m_min, delta_m, n_grid):
     (lib_mock.pool_selection_table), so the sum runs over bins. Integral and
     normalisation use the same ln m grid (so grid errors cancel in the ratio); above the
     P_det grid P_det is held at its last value."""
-    (alpha, m0, beta, m_cap), single = _unpack(theta)
+    (alpha, m0, beta, m_cap, alpha1), single = _unpack(theta)
     x = pool["feh"][None, :]
+    a_b = alpha_of_feh(alpha, alpha1, x)                                  # (W, B)
     m_max = m_max_of_feh(x, m0, beta, m_cap)                              # (W, B)
     ln_lo = np.log(m_min)
     span = np.log(m_max) - ln_lo
     ln_m = ln_lo + span[..., None] * np.linspace(0.0, 1.0, n_grid)       # (W, B, K)
     table = {"ln_m_grid": np.log(pool["m_grid"]), "pdet": pool["pdet_sum"]}
-    weight = smoothing(np.exp(ln_m), m_min, delta_m) * np.exp((1.0 - alpha[..., None]) * ln_m)
+    weight = smoothing(np.exp(ln_m), m_min, delta_m) * np.exp((1.0 - a_b[..., None]) * ln_m)
     with np.errstate(divide="ignore", invalid="ignore"):   # m_max below m_min: the prior
         detected = (trapz_last(weight * interp_pdet(table, ln_m), 1.0)   # rejects these
                     / trapz_last(weight, 1.0))                 # same spacing top and bottom
@@ -293,7 +306,7 @@ def log_prior(theta, bounds, feh, m_min, delta_m, gauss=()):
     gauss: sequence of (column index, mean, sigma)."""
     cols, single = _columns(theta)
     th = np.hstack(cols)
-    (_, m0, beta, m_cap), _ = _unpack(theta)
+    (_, m0, beta, m_cap, _), _ = _unpack(theta)
     lows, highs = np.array(bounds, dtype=float).T
     inside = np.all((th >= lows) & (th <= highs), axis=1)
     edge_ok = np.all(m_max_of_feh(np.asarray(feh)[None, :], m0, beta, m_cap) > m_min + delta_m,
@@ -325,11 +338,11 @@ def gauss_terms(cfg, names):
 
 def sample_masses(feh, theta, m_min, delta_m, rng, n_fine=4000):
     """Draw one true mass per metallicity from p(m | Z) by inverse-CDF on a fine grid."""
-    (alpha, m0, beta, m_cap), _ = _unpack(theta)
+    (alpha, m0, beta, m_cap, alpha1), _ = _unpack(theta)
     m_max = m_max_of_feh(feh, m0[0, 0], beta[0, 0], m_cap[0, 0])
-    a = alpha[0, 0]
+    a = alpha_of_feh(alpha[0, 0], alpha1[0, 0], np.asarray(feh, dtype=float))
     m = m_min + np.linspace(0.0, 1.0, n_fine)[None, :] * (m_max - m_min)[:, None]
-    pdf = shape(m, a, m_min, delta_m)
+    pdf = shape(m, a[:, None], m_min, delta_m)
     cdf = np.concatenate([np.zeros((len(feh), 1)),
                           np.cumsum(0.5 * (pdf[:, 1:] + pdf[:, :-1]) * np.diff(m, axis=1),
                                     axis=1)], axis=1)
@@ -354,7 +367,7 @@ def run_sampler(data, cfg, smp, rng, names=PARAM_NAMES):
     # not from the truth
     m0_hi = cfg["priors"]["m0"][1]
     heaviest = np.median(data["pts"], axis=1).max()
-    start = {"alpha": 2.0, "m0": min(1.2 * heaviest, 0.9 * m0_hi), "beta": 0.0}
+    start = {"alpha": 2.0, "m0": min(1.2 * heaviest, 0.9 * m0_hi), "beta": 0.0, "alpha1": 0.0}
     if "m_cap" in names:
         start["m_cap"] = 0.9 * cfg["priors"]["m_cap"][1]
     guess = np.array([start[p] for p in names])

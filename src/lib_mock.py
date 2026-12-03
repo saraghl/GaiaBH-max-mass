@@ -19,7 +19,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from lib_model import PARAM_NAMES, likelihood_data, sample_masses, set_smooth_n
+from lib_model import (PARAM_NAMES, PARAM_NAMES_SLOPE, likelihood_data, sample_masses,
+                       set_smooth_n)
 
 HERE = Path(__file__).resolve().parents[1]     # repository root: config.yaml, data/, results/
 DAYS_PER_YEAR = 365.25
@@ -51,8 +52,17 @@ def load_config(path=HERE / "config.yaml", run=None):
     return cfg
 
 
-def truth_vector(cfg):
-    return np.array([cfg["truth"][p] for p in PARAM_NAMES])
+def fit_names(cfg):
+    """The fitted parameters: PARAM_NAMES, plus alpha1 when fit.alpha_slope is true."""
+    return PARAM_NAMES_SLOPE if (cfg.get("fit") or {}).get("alpha_slope") else PARAM_NAMES
+
+
+def truth_vector(cfg, names=None):
+    """Reference values for `names` (default: the fitted ones, fit_names); alpha1 is 0 when
+    the truth section does not set it."""
+    names = fit_names(cfg) if names is None else names
+    return np.array([cfg["truth"].get(p, 0.0) if p == "alpha1" else cfg["truth"][p]
+                     for p in names])
 
 
 # ------------------------------------------------------------- companions (step 2)
@@ -450,7 +460,7 @@ def simulate_systems(stars, idx, cfg, rng):
     sys_ = {k: stars[k][idx] for k in STAR_COLUMNS}
     sys_["feh"] = sys_["feh"].astype(float)
     fixed, orb, gaia = cfg["fixed"], cfg["orbits"], cfg["gaia"]
-    sys_["m_true"] = sample_masses(sys_["feh"], truth_vector(cfg), fixed["m_min"],
+    sys_["m_true"] = sample_masses(sys_["feh"], truth_vector(cfg, PARAM_NAMES_SLOPE), fixed["m_min"],
                                    fixed["delta_m"], rng)
     sys_.update(draw_orbits(len(idx), orb, rng))
     # the companion's own mass from the pool (Gaia DR3 FLAME), else the config fallback

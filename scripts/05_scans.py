@@ -28,9 +28,9 @@ from pathlib import Path  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from lib_mock import (HERE, fit_data, load_config, load_pool,  # noqa: E402
+from lib_mock import (HERE, fit_data, fit_names, load_config, load_pool,  # noqa: E402
                       make_catalog, pool_selection_table, truth_vector)
-from lib_model import PARAM_NAMES, run_nested, set_smooth_n  # noqa: E402
+from lib_model import run_nested, set_smooth_n  # noqa: E402
 
 QUANTILES = (2.5, 16, 50, 84, 97.5)
 N_KEEP = 4000          # posterior samples kept per fit
@@ -51,7 +51,8 @@ def fit_one(job):
     pivot = (float(np.mean(cat["feh"])) if cfg.get("fit", {}).get("center") == "catalog"
              else None)
     t0 = time.time()
-    flat, logz, logzerr, res = run_nested(data, cfg, np.random.default_rng(seed + 20), pivot=pivot)
+    flat, logz, logzerr, res = run_nested(data, cfg, np.random.default_rng(seed + 20),
+                                          names=fit_names(cfg), pivot=pivot)
     truth = truth_vector(cfg)
     keep = np.random.default_rng(seed + 30).choice(len(flat), N_KEEP, replace=len(flat) < N_KEEP)
     return {"q": np.percentile(flat, QUANTILES, axis=0).T,
@@ -120,7 +121,7 @@ def main():
              logzerr=np.array([r["logzerr"] for r in res]),
              seconds=np.array([r["seconds"] for r in res]),
              pivot=np.array([r["pivot"] for r in res]),
-             truth=truth_vector(cfg), names=PARAM_NAMES, release=cfg["gaia"]["release"])
+             truth=truth_vector(cfg), names=fit_names(cfg), release=cfg["gaia"]["release"])
     print(f"Saved {out.relative_to(HERE)}")
 
 

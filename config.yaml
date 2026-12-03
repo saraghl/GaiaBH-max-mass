@@ -76,6 +76,7 @@ errors:
 # to m0 at [M/H] = 0 (lib_model.run_nested).
 fit:
   center: catalog
+  alpha_slope: false    # true: also fit alpha1, alpha(Z) = alpha + alpha1 [M/H]
 
 # Priors: flat inside these bounds (m0c replaces m0 when fit.center = catalog)
 priors:
@@ -84,6 +85,7 @@ priors:
   beta: [-60.0, 60.0]
   m_cap: [30.0, 100.0]  # Msun, flat
   m0c: [5.0, 100.0]
+  alpha1: [-5.0, 5.0]   # dalpha / d[M/H], used only when fit.alpha_slope is true
 
 # Selection function: epsilon = the detected fraction of the population, averaged over every
 # pool star in [M/H] bins (lib_mock.pool_selection_table, lib_model.log_epsilon)

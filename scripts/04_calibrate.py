@@ -5,6 +5,7 @@
     python scripts/04_calibrate.py rapid line      alpha, m0, beta (model without the ceiling)
     python scripts/04_calibrate.py rapid n=40      alpha, m0, beta, m_cap (smooth join n = 40)
     python scripts/04_calibrate.py delayed line    delayed recipe, without the ceiling
+    python scripts/04_calibrate.py rapid n=40 slope   also alpha1: alpha(Z) = alpha + alpha1 [M/H]
     add `plots` for a corner plot and a check figure in figures/
 
 The paper's reference values: alpha, m0, beta from `rapid line`, m_cap from `rapid n=40` (its
@@ -22,18 +23,22 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from lib_mock import HERE, load_config  # noqa: E402
-from lib_model import (PARAM_NAMES, PARAM_NAMES_LINE, likelihood_data, m_max_of_feh,  # noqa: E402
+from lib_model import (PARAM_NAMES, PARAM_NAMES_LINE, PARAM_NAMES_SLOPE,  # noqa: E402
+                       likelihood_data, m_max_of_feh,
                        norm_below, run_nested, set_smooth_n, shape)
 
 RECIPE = sys.argv[1] if len(sys.argv) > 1 else "rapid"
 LINE = "line" in sys.argv[2:]
-NAMES = PARAM_NAMES_LINE if LINE else PARAM_NAMES
+SLOPE = "slope" in sys.argv[2:]
+if LINE and SLOPE:
+    sys.exit("slope needs the model with the ceiling (theta of 5 parameters)")
+NAMES = PARAM_NAMES_LINE if LINE else (PARAM_NAMES_SLOPE if SLOPE else PARAM_NAMES)
 SMOOTH_N = float(next((a.split("=")[1] for a in sys.argv[2:] if a.startswith("n=")), 0.0))
-TAG = "line" if LINE else ("cap" if SMOOTH_N == 0 else f"cap_n{SMOOTH_N:g}")
+TAG = ("line" if LINE else ("cap" if SMOOTH_N == 0 else f"cap_n{SMOOTH_N:g}")) + ("_slope" if SLOPE else "")
 DELTA_M = 0.5
 CALIBRATION_PRIORS = {"m_cap": [20.0, 100.0]}      # as in the paper's calibration
 LABELS = [r"$\alpha$", r"$m_0\ [M_\odot]$", r"$\beta\ [M_\odot\,\mathrm{dex}^{-1}]$",
-          r"$m_\mathrm{PI}\ [M_\odot]$"][:len(NAMES)]
+          r"$m_\mathrm{PI}\ [M_\odot]$", r"$\alpha_1$"][:len(NAMES)]
 
 
 def main():
