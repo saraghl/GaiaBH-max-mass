@@ -11,7 +11,8 @@
 The paper's reference values: alpha, m0, beta from `rapid line`, m_cap from `rapid n=40` (its
 highest-likelihood point); the delayed row of Table I from `delayed line`. Flat priors; m_cap on
 20-100 Msun here (the forecast itself uses config.yaml priors). Writes
-results/cosmic_calibration_<recipe>_<line|cap_n40>.npz.
+results/cosmic_calibration_<recipe>_<line|cap_n40>[_slope][_feh<max>].npz, fitting only the
+BHs below companions.feh_max of config.yaml when it is set.
 """
 
 import copy
@@ -44,7 +45,10 @@ LABELS = [r"$\alpha$", r"$m_0\ [M_\odot]$", r"$\beta\ [M_\odot\,\mathrm{dex}^{-1
 def main():
     with np.load(HERE / "results" / f"cosmic_andrae_{RECIPE}.npz") as f:
         feh_all, kstar, m_final = f["feh"], f["kstar"], f["m_final"]
+    feh_max = load_config()["companions"].get("feh_max")    # analysis range of the fits
     bh = kstar == 14
+    if feh_max is not None:
+        bh &= feh_all < feh_max                                # as for Table I: 10,655 BHs below 0
     feh, m = feh_all[bh], m_final[bh]
     m_min = m.min() - DELTA_M
     print(f"COSMIC ({RECIPE}): {bh.sum()} BHs from {len(feh_all)} stars; m_min = {m_min:.3f}; "
@@ -66,7 +70,8 @@ def main():
     for i, n in enumerate(NAMES):
         print(f"{n:>6}  {best[i]:9.3f}  {q[1, i]:8.3f}  {q[0, i]:8.3f} .. {q[2, i]:7.3f}")
 
-    out = HERE / "results" / f"cosmic_calibration_{RECIPE}_{TAG}.npz"
+    cut = "" if feh_max is None else f"_feh{feh_max:g}"
+    out = HERE / "results" / f"cosmic_calibration_{RECIPE}_{TAG}{cut}.npz"
     out.parent.mkdir(exist_ok=True)
     np.savez(out, samples=flat, logz=logz, logzerr=logzerr, best=best, m_min=m_min,
              delta_m=DELTA_M, smooth_n=SMOOTH_N, names=NAMES, recipe=RECIPE, n_bh=len(m))

@@ -58,7 +58,7 @@ def dr4_bhs():
         pd.read_csv(CODE / "dr4_fit" / "dr4_bh_andrae.csv")[["name", "period_d", "mh_table", "mh_xgboost"]],
         on="name")
     t = t[(t.host == "star") & t.type.isin(["O", "A"]) & (t.period_d > 100) & (t.period_d < 4400)].copy()
-    t["feh"] = t.mh_xgboost.fillna(t.mh_table).clip(upper=0.25)
+    t["feh"] = t.mh_xgboost.fillna(t.mh_table)
     t["fitted"] = True if FEH_MAX is None else t.feh <= FEH_MAX
     return t.reset_index(drop=True)
 
@@ -93,8 +93,9 @@ def shade_excluded(ax, t):
         return
     ax.axvspan(FEH_MAX, XLIM[1], color="#8a8984", alpha=0.12, lw=0, zorder=0)
     x = t[~t.fitted]
-    ax.errorbar(x.feh, x.m_bh, yerr=[x.m_bh_lo, x.m_bh_hi], fmt="o", ms=3.0, mfc="white", mec=INK,
-                ecolor=INK, mew=0.5, elinewidth=0.5, capsize=0, zorder=5)
+    return ax.errorbar(x.feh, x.m_bh, yerr=[x.m_bh_lo, x.m_bh_hi], fmt="o", ms=3.6, mfc="white", mec=BLUE,
+                       ecolor=BLUE, mew=0.8, elinewidth=0.7, capsize=0, zorder=5,
+                       label=r"DR4 BHs at $[\mathrm{M/H}]>0$ (not fitted)")
 
 
 def main():
@@ -129,9 +130,9 @@ def main():
         ax.set(xlabel=r"$[\mathrm{M/H}]$", xlim=XLIM, ylim=(0, 85))
     axes[0].set_ylabel(r"$m_\mathrm{BH}\ [M_\odot]$")
     handles, labels = axes[0].get_legend_handles_labels()
-    order = [4, 0, 3, 2, 1]          # DR4 BHs, DR4 m_max, COSMIC, DR5 mocks, DR5 m_max
+    order = [4, 5, 0, 3, 2, 1]       # DR4 BHs, unfitted DR4 BHs, DR4 m_max, COSMIC, DR5 mocks, DR5 m_max
     fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="outside upper center",
-               ncol=5, handlelength=1.9, columnspacing=1.2)
+               ncol=3, handlelength=1.9, columnspacing=1.6)
     for ext, kw in (("pdf", {}), ("png", {"dpi": 220})):
         fig.savefig(OUT / f"fig_dr4_mmax.{ext}", bbox_inches="tight", pad_inches=0.03, **kw)
     print(f"Saved {OUT / 'fig_dr4_mmax.pdf'}")
