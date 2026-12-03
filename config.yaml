@@ -45,11 +45,13 @@ catalog:
 # Orbits, drawn independently of the BH mass
 orbits:
   m_star: 1.0                  # Msun, fallback only (the pool carries each star's FLAME mass)
-  period_days: [100, 4000]     # log-uniform
+  period_days: [100, 4400]     # log-uniform; up to the 4400 d of Gaia BH3 in DR4 (was 100-4000)
   ecc: [0.0, 0.9]              # uniform; orientation isotropic
 
 # Detection cuts of Nagarajan et al. (2025): parallax/sigma > 5 and a0/sigma_a0 > 5, with
-# the predicted RUWE above 1.4 (Lam et al. 2025, Eqs. 3-4) and periods below about one baseline
+# the predicted RUWE above 1.4 (Lam et al. 2025, Eqs. 3-4) and periods below the longest BH orbit
+# solved in DR4 (Gaia BH3, 4400 d; 5 of the 26 DR4 BHs lie above 2000 d). Was about one baseline
+# (DR4 2000 d, DR5 4000 d); that DR4 case is the run dr4_p2000.
 gaia:
   release: DR4                    # set by each run
   selection: true
@@ -59,7 +61,7 @@ gaia:
   min_parallax_snr: 5
   min_a0_snr: 5
   sigma_a0_over_sigma_parallax: 1.0
-  max_period_days: {DR3: 1000, DR4: 2000, DR5: 4000}
+  max_period_days: {DR3: 1000, DR4: 4400, DR5: 4400}
 
 # Measurement errors of the detected systems
 errors:
@@ -149,3 +151,8 @@ runs:
     gaia: {release: DR5}
     companions: {poor_fraction: 0.6442}
     paths: {scan: results/dr5_f50.npz}
+  # The previous DR4 period cap (about one baseline, 2000 d; periods 100-4000 d)
+  dr4_p2000:
+    gaia: {release: DR4, max_period_days: {DR4: 2000}}
+    orbits: {period_days: [100, 4000]}
+    paths: {scan: results/dr4_p2000.npz}
