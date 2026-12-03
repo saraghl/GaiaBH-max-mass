@@ -13,6 +13,10 @@ share f (companions.poor_fraction; None = real pool).
     per_star: per-star selection (P_det of each DR4 host), not epsilon over the pool
     dr3:      the DR3 acceptance cuts (gaia.cuts = dr3) in place of the loose ones
     fm=X:     astrometric mass function above X Msun (gaia.min_mass_function; DR4 used 2)
+    dr4cuts:  the cuts of the DR4 BH search (Gaia Collaboration 2026): parallax / sigma > 7,
+              f_M > 2 Msun and m_BH > 2 m_star
+    sig_g:    for each host, the parallax error of a single star of its G (median of the pool)
+              in place of the published one, which the orbit fit can shrink or inflate
     drop=A,B: leave these BHs out (e.g. drop=BH3)
     with_sdb: also keep the BHs around hot subdwarfs (BH6, BH10), whose XP [M/H] is less reliable
 """
@@ -29,17 +33,20 @@ from lib_mock import load_config, load_stars, thin_pool, pool_selection_table, f
 from lib_model import run_nested, PARAM_NAMES, PARAM_NAMES_SLOPE  # noqa
 
 HERE = Path(__file__).resolve().parent
-FLAGS = ("slope", "per_star", "dr3")
+FLAGS = ("slope", "per_star", "dr3", "dr4cuts", "sig_g")
 SLOPE = "slope" in sys.argv[1:]
 PER_STAR = "per_star" in sys.argv[1:]
 DR3_CUTS = "dr3" in sys.argv[1:]
+DR4_CUTS = "dr4cuts" in sys.argv[1:]
+SIG_G = "sig_g" in sys.argv[1:]
 FM = next((float(a[3:]) for a in sys.argv[1:] if a.startswith("fm=")), None)
 DROP = next((a[5:].split(",") for a in sys.argv[1:] if a.startswith("drop=")), [])
 WITH_SDB = "with_sdb" in sys.argv[1:]
 args = [a for a in sys.argv[1:] if a not in FLAGS + ("with_sdb",) and not a.startswith(("fm=", "drop="))]
 f = None if not args or args[0] == "None" else float(args[0])
 TAG = f"f{f}" + "".join(f"_{x}" for x, on in (("slope", SLOPE), ("per_star", PER_STAR),
-                                              ("dr3", DR3_CUTS), ("sdb", WITH_SDB)) if on) + (f"_fm{FM:g}" if FM else "")
+                                              ("dr3", DR3_CUTS), ("dr4cuts", DR4_CUTS), ("sig_g", SIG_G),
+                                              ("sdb", WITH_SDB)) if on) + (f"_fm{FM:g}" if FM else "")
 TAG += "".join(f"_no{d}" for d in DROP)
 NAMES = PARAM_NAMES_SLOPE if SLOPE else PARAM_NAMES
 
@@ -64,6 +71,8 @@ if DR3_CUTS:
     cfg["gaia"]["cuts"] = "dr3"
 if FM:
     cfg["gaia"]["min_mass_function"] = FM
+if DR4_CUTS:
+    cfg["gaia"].update(min_parallax_snr=7, min_mass_function=2.0, min_mass_ratio=2.0)
 print(f"variant {TAG}")
 stars = thin_pool(load_stars(cfg["companions"]["extract"]), cfg)
 table = pool_selection_table(stars, cfg)
@@ -76,8 +85,15 @@ z = rng.standard_normal((len(m), K))
 samples = m[:, None] * np.exp(np.where(z > 0, s_hi[:, None], s_lo[:, None]) * z)
 # DR3-like parallax error for the per-star P_det (not used by the epsilon likelihood)
 months = cfg["gaia"]["baseline_months"]
+plx_err_dr3 = t.parallax_err.to_numpy(float) * np.sqrt(months["DR4"] / months["DR3"])
+if SIG_G:                                   # single-star DR3 error at the host's G (0.25 mag bins)
+    g_pool, e_pool = np.asarray(stars["g_mag"], float), np.asarray(stars["parallax_error"], float)
+    g_host = t.g_mag.to_numpy(float)
+    plx_err_dr3 = np.array([np.median(e_pool[np.abs(g_pool - g) < 0.125]) for g in g_host])
+    print("  sigma_parallax(G) / published: " + ", ".join(
+        f"{n} {r:.2f}" for n, r in zip(t.name, plx_err_dr3 / (t.parallax_err.to_numpy(float) * np.sqrt(months["DR4"] / months["DR3"])))))
 cat = {"feh": feh, "m_obs": m, "parallax": t.parallax.to_numpy(float),
-       "parallax_error": t.parallax_err.to_numpy(float) * np.sqrt(months["DR4"] / months["DR3"]),
+       "parallax_error": plx_err_dr3,
        "m_star": t.m_star.to_numpy(float), "g_mag": t.g_mag.to_numpy(float)}
 data, _, _ = fit_data(cat, samples, cfg, rng, table)
 flat, logz, _, _ = run_nested(data, cfg, rng, names=NAMES, pivot=float(feh.mean()))

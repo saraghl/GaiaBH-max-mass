@@ -66,7 +66,7 @@ def fit_one(job):
 def scan_seeds(cfg):
     """Catalog seeds, one block per N."""
     sc = cfg["scan"]
-    n_mocks = sc["n_mocks"]
+    n_mocks = int(os.environ["PISN_N_MOCKS"]) if os.environ.get("PISN_N_MOCKS") else sc["n_mocks"]
     counts = list(n_mocks) if isinstance(n_mocks, list) else [n_mocks] * len(sc["n_detected"])
     seeds = np.random.SeedSequence([cfg["seed"], 1]).generate_state(sum(counts)).astype(np.int64)
     starts = np.concatenate([[0], np.cumsum(counts)])

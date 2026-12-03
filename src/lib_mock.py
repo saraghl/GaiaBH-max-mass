@@ -209,6 +209,8 @@ def geometry_nodes(ecc_lo, ecc_hi, n_nodes=40, n_draws=200_000):
 #         parallax / sigma_parallax > 20000 d / P,  a0 / sigma_a0 > max(5, 158 / sqrt(P / d))
 # Optional gaia.min_mass_function (Msun): the astrometric mass function of a dark companion,
 #     f_M = m^3 / (m + m_star)^2, above it (the DR4 BH search, Gaia Collaboration 2026: 2 Msun).
+# Optional gaia.min_mass_ratio: the companion mass above this multiple of the host's
+#     (the DR4 BH search: M2,min > 2 M1).
 # In both, the period below the per-release limit, and if config gaia.ruwe_min is set,
 # the predicted ruwe above it (Lam Eqs. 3 and 4): this is where the orbital plane enters.
 # The cuts use the true values (the expected signal-to-noise), not a noisy realisation.
@@ -223,11 +225,15 @@ def sigma_parallax(parallax_error_dr3, gaia, release):
 
 def mass_function_ok(m_bh, m_star, gaia):
     """True where the astrometric mass function m^3 / (m + m_star)^2 passes
-    gaia.min_mass_function (always True when it is not set)."""
-    f_min = gaia.get("min_mass_function")
-    if not f_min:
-        return np.ones(np.broadcast(m_bh, m_star).shape, dtype=bool)
-    return m_bh**3 / (m_bh + m_star) ** 2 > f_min
+    gaia.min_mass_function and m_bh / m_star passes gaia.min_mass_ratio (each always True
+    when it is not set)."""
+    ok = np.ones(np.broadcast(m_bh, m_star).shape, dtype=bool)
+    f_min, q_min = gaia.get("min_mass_function"), gaia.get("min_mass_ratio")
+    if f_min:
+        ok &= m_bh**3 / (m_bh + m_star) ** 2 > f_min
+    if q_min:
+        ok &= m_bh > q_min * m_star
+    return ok
 
 
 def detected(systems, gaia, release):
@@ -247,7 +253,7 @@ def detected(systems, gaia, release):
     if gaia.get("ruwe_min"):
         dtheta = delta_theta(systems["a0"], systems["cos_i"], systems["ecc"], systems["omega"])
         passed = passed & (predicted_ruwe(dtheta, systems["g_mag"]) > gaia["ruwe_min"])
-    if gaia.get("min_mass_function") and "m_bh" in systems:
+    if (gaia.get("min_mass_function") or gaia.get("min_mass_ratio")) and "m_bh" in systems:
         passed = passed & mass_function_ok(systems["m_bh"], systems["m_star"], gaia)
     return passed
 

@@ -38,6 +38,15 @@ conda env create -f environment-cosmic.yml   # steps 2-3 (COSMIC; Linux or macOS
 
 ## Reproducing the paper
 
+**Current figures (branch `alpha-slope`, analysis at [M/H] <= 0).** `./reproduce_paper.sh` makes
+every data file behind the five figures of `dr4_fit/fig_*.py` (host pool, COSMIC samples and
+curves, calibration, DR4 fit, DR5 scans) and then the figures. It skips each step whose output
+already exists, so after a clone it runs the whole pipeline and afterwards only what is missing;
+`./reproduce_paper.sh figures` remakes only the figures. The data files are not tracked. See the
+script's header for the environments and the one manual download. The steps below describe the
+earlier version of the analysis.
+
+
 Run every command from the repository root.
 
 **1. Companion pool** (`data/dr3_flame_pool.npz`, 505,816 stars). First download table 1 of
