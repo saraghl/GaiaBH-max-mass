@@ -16,7 +16,7 @@ from matplotlib.ticker import MaxNLocator, NullFormatter, NullLocator  # noqa: E
 BLUE, PINK, INK, GRAY = "#2a78d6", "#c2185b", "#1a1a1a", "#8a8984"   # DR4 blue, DR5 pink
 FEH = r"$[\mathrm{M/H}]$"
 LABELS = {"alpha": r"$\alpha$", "m0": r"$m_0\ [M_\odot]$",
-          "beta": r"$\beta\ [M_\odot\,\mathrm{dex}^{-1}]$", "m_cap": r"$m_\mathrm{cap}\ [M_\odot]$"}
+          "beta": r"$\beta\ [M_\odot\,\mathrm{dex}^{-1}]$", "m_cap": r"$m_\mathrm{PI}\ [M_\odot]$"}
 P90 = (5.0, 50.0, 95.0)                   # every interval is the central 90%
 COLUMN, TEXTWIDTH = 3.4, 7.0              # inches
 FONT = {"tick": 7.5, "label": 9.0, "legend": 7.5, "text": 8.0}   # pt, printed

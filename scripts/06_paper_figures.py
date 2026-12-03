@@ -4,19 +4,21 @@ figures/, and the m_cap table to figures/mcap_metal_poor.tex.
 
     python scripts/06_paper_figures.py              every figure and the table
     python scripts/06_paper_figures.py count-lowz   rebuild the scan catalogs (no fit) and count
-                                                    the detected hosts below [M/H] = -1.31
-                                                    (LOWZ_RUNS below); needs the pool
+                                                    the detected hosts below [M/H] = -1.31 in
+                                                    every run; needs the pool
 
 Figures (every interval is the central 90%; "pooled" = the 10 catalogs at one N with equal weight):
   population_corner          mock systems against those detected in DR4 and DR5
-  posteriors_sigma_vs_n      posteriors of beta, m0, m_cap at N = 3, 30, 45, 100 and the
+  posteriors_sigma_vs_n      posteriors of beta, m0, m_cap at N = 30, 45, 100, 300 and the
                              precision of beta and m0 against N (DR4 and DR5)
   corner_dr4_n30_dr5_n45     the four parameters at the expected N of each release
   edge_vs_cosmic             m_max([M/H]) forecast against the COSMIC wind prescriptions
-  mcap_metal_poor_posteriors m_cap posterior (DR5, N = 100) for each metal-poor share
-  pisn_lowz                  m_max at low [M/H] against the pair-instability prescriptions,
-                             for 0, 8 and 30 detected hosts below [M/H] = -1.31
+  mcap_metal_poor_posteriors m_cap posterior (N = 300, DR4 and DR5) in the metal-poor scenarios
+  pisn_lowz                  m_max at low [M/H] against the pair-instability prescriptions, in
+                             the 10, 30 and 50% scenarios (N = 300, DR4 and DR5)
   rapid_vs_delayed           m0-beta plane with the rapid and delayed reference values
+Metal-poor scenarios: a share f = 10, 20, 30 or 50% of the detected hosts below [M/H] = -1.31,
+where the reference line meets m_cap (runs dr4_f10 ... dr5_f50).
 """
 
 import sys
@@ -40,14 +42,13 @@ OUT = ROOT / "figures"
 # Runs of config.yaml behind each figure
 MAIN = (("dr4", 30), ("dr5", 45))                 # each release at its expected N
 STYLE = {"dr4": ("DR4", pl.BLUE, "o"), "dr5": ("DR5", pl.PINK, "s")}
-POOR = (("dr5", "real pool"), ("dr5_poor30", "30%"), ("dr5_poor50", "50%"),
-        ("dr5_poor70", "70%"), ("dr5_poor90", "90%"))
-# N_lowZ: detected hosts below [M/H] = LOWZ_CUT, where the reference line meets m_cap (the only
-# hosts whose maximum BH mass is set by m_cap), mean of the 10 catalogs at N = 100. From
-# `count-lowz` (the catalogs do not depend on the prior).
+SHOW_N = (30, 45, 100, 300)                       # catalog sizes of the scans
+# Metal-poor scenarios: share of detected hosts below LOWZ_CUT (where the reference line meets
+# m_cap); run = release + suffix
 LOWZ_CUT = -1.31
-N_LOWZ = {"dr5": 0.5, "dr5_poor30": 7.6, "dr5_poor50": 12.7, "dr5_poor70": 23.9, "dr5_poor90": 30.3}
-LOWZ_RUNS = ("dr5", "dr5_poor30", "dr5_poor90")    # panels of pisn_lowz
+SCENARIOS = (("_f10", 10), ("_f20", 20), ("_f30", 30), ("_f50", 50))
+SCENARIO_N = 300                                   # catalog size of the scenario figures
+PISN_PANELS = ("_f10", "_f30", "_f50")
 DELAYED_TRUTH = {"m0": 10.18, "beta": -27.14}     # Table I, delayed (04_calibrate.py delayed line)
 
 
@@ -137,7 +138,7 @@ def kde_in_bounds(v, x, reflect):
     return k(x) + k(2 * x[0] - x) + k(2 * x[-1] - x)
 
 
-def posteriors_sigma_vs_n(params=("beta", "m0", "m_cap"), show_n=(3, 30, 45, 100),
+def posteriors_sigma_vs_n(params=("beta", "m0", "m_cap"), show_n=SHOW_N,
                           sigma_params=("beta", "m0"), grid_n=300):
     """Top: one row per N, one column per parameter; DR4 (solid) and DR5 (dashed) posteriors,
     each the mean of the 10 per-catalog KDEs; dashed black: the truth. Bottom: 90% half-width
@@ -179,7 +180,7 @@ def posteriors_sigma_vs_n(params=("beta", "m0", "m_cap"), show_n=(3, 30, 45, 100
                 ax.set_xlabel(pl.LABELS[name])
     ylabels = {"beta": r"$\sigma_{90}(\beta)\ [M_\odot\,\mathrm{dex}^{-1}]$",
                "m0": r"$\sigma_{90}(m_0)\ [M_\odot]$"}
-    yticks = {"beta": [3, 5, 10, 20, 30], "m0": [1, 3, 10, 30]}
+    yticks = {"beta": [1, 2, 3, 5, 10, 20, 30], "m0": [0.3, 1, 3, 10, 30]}
     handles, legend_ax = [], None
     for c, name in enumerate(params):
         ax = fig.add_subplot(bottom[0, c])
@@ -202,9 +203,11 @@ def posteriors_sigma_vs_n(params=("beta", "m0", "m_cap"), show_n=(3, 30, 45, 100
                 handles.append(line)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        pl.log_axis_ticks(ax, "x", np.array([3, 10, 30, 100]))
-        ax.set_xlim(3 / 1.2, 100 * 1.2)
-        ax.set_yticks(yticks[name])
+        pl.log_axis_ticks(ax, "x", np.array(SHOW_N))
+        ax.set_xlim(SHOW_N[0] / 1.25, SHOW_N[-1] * 1.25)
+        lo_y, hi_y = ax.get_ylim()
+        ax.set_yticks([t for t in yticks[name] if lo_y <= t <= hi_y])
+        ax.set_ylim(lo_y, hi_y)
         ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(NullFormatter())
         ax.set_xlabel(r"number of detected BHs, $N$")
@@ -264,12 +267,14 @@ def mmax_band(s, n, feh, thin=10):
     return np.percentile(edges, (pl.P90[0], pl.P90[2]), axis=0)
 
 
-def edge_vs_cosmic(show_n=(3, 30, 45, 100), feh_lim=(-2.2, 0.35), ylim=(0, 100)):
-    """2x2 panels (N = show_n): forecast of m_max (DR4, DR5), COSMIC baseline (dashed) and the six
-    wind prescriptions. Remnant and pair-instability prescriptions are reported in the text (in
-    the range of the hosts they differ from the baseline by about the forecast spread or less)."""
+def edge_vs_cosmic(family="winds", name="edge_vs_cosmic", show_n=SHOW_N, feh_lim=(-2.2, 0.35),
+                   ylim=(0, 100)):
+    """2x2 panels (N = show_n): forecast of m_max (DR4, DR5; realistic pool), COSMIC baseline
+    (dashed) and the prescriptions of one family: "winds" (edge_vs_cosmic) or "pisn"
+    (edge_vs_cosmic_pisn). Remnant-mass prescriptions are reported in the text (in the range of
+    the hosts they differ from the baseline by about the forecast spread or less)."""
     c = cosmic_curves()
-    winds = [m for m, g in zip(c["names"], c["family"]) if g == "winds" and m not in pl.DROPPED]
+    winds = [m for m, g in zip(c["names"], c["family"]) if g == family and m not in pl.DROPPED]
     feh = np.linspace(*feh_lim, 200)
     bands = {}
     for run, _ in MAIN:
@@ -304,41 +309,43 @@ def edge_vs_cosmic(show_n=(3, 30, 45, 100), feh_lim=(-2.2, 0.35), ylim=(0, 100))
         fig.legend(handles=h, loc="upper center", bbox_to_anchor=((left + right) / 2, 0.15),
                    ncol=3, frameon=False, handlelength=2.2, borderaxespad=0.0,
                    columnspacing=1.8, labelspacing=0.35)
-        fig.savefig(OUT / "edge_vs_cosmic.pdf", bbox_inches=None)
-        fig.savefig(OUT / "edge_vs_cosmic.png", bbox_inches=None, dpi=150)
+        fig.savefig(OUT / f"{name}.pdf", bbox_inches=None)
+        fig.savefig(OUT / f"{name}.png", bbox_inches=None, dpi=150)
         plt.close(fig)
-    print(f"edge_vs_cosmic.pdf  ({pl.TEXTWIDTH} in wide)")
+    print(f"{name}.pdf  ({pl.TEXTWIDTH} in wide)")
 
 
-def pisn_lowz(n=100, feh_lim=(-2.2, -0.8), ylim=(20, 80)):
-    """One panel per number of detected hosts below LOWZ_CUT (LOWZ_RUNS; DR5, N = n): forecast of
-    m_max, COSMIC baseline and the pair-instability prescriptions."""
+def pisn_lowz(n=SCENARIO_N, feh_lim=(-2.2, -0.8), ylim=(20, 100)):
+    """One panel per metal-poor scenario (PISN_PANELS, N = n): forecast of m_max for DR4 and DR5
+    (catalogs pooled), COSMIC baseline and the pair-instability prescriptions."""
     c = cosmic_curves()
     pisn = [m for m, g in zip(c["names"], c["family"]) if g == "pisn" and m not in pl.DROPPED]
     feh = np.linspace(*feh_lim, 200)
-    color = STYLE["dr5"][1]
+    pct = dict(SCENARIOS)
     with plt.rc_context(pl.PRINT_RC):
-        fig, axes = plt.subplots(1, len(LOWZ_RUNS), figsize=(pl.TEXTWIDTH, 2.9), sharex=True,
+        fig, axes = plt.subplots(1, len(PISN_PANELS), figsize=(pl.TEXTWIDTH, 2.9), sharex=True,
                                  sharey=True, gridspec_kw={"wspace": 0.05})
         fig.subplots_adjust(left=0.08, right=0.99, top=0.92, bottom=0.36)
-        for ax, run in zip(axes, LOWZ_RUNS):
-            lowz = N_LOWZ[run]
-            draw_band(ax, feh, *mmax_band(scan(run)[1], n, feh), color)
-            h = [band_patch(color, f"90% forecast, DR5, $N = {n}$")]
+        for ax, tag in zip(axes, PISN_PANELS):
+            h = []
+            for rel, _ in MAIN:
+                label, color, _ = STYLE[rel]
+                draw_band(ax, feh, *mmax_band(scan(rel + tag)[1], n, feh), color)
+                h.append(band_patch(color, f"90% forecast, {label}"))
             h += ax.plot(c["feh"], c["max_baseline"], color=pl.INK, lw=1.4, ls="--",
                          label="COSMIC baseline", zorder=5)
             for col, m in zip(pl.CURVE_COLORS, pisn):
                 h += ax.plot(c["feh"], c[f"max_{m}"], color=col, lw=1.2, label=pl.COSMIC_SHORT[m],
                              zorder=3)
             ax.axvline(LOWZ_CUT, color=pl.GRAY, lw=0.6, ls=":")
-            ax.set_title(r"$N_\mathrm{low\,Z} \approx " + f"{lowz:.0f}$", fontsize=9)
+            ax.set_title(f"{pct[tag]}% metal-poor, $N = {n}$", fontsize=9)
             ax.set_xlim(*feh_lim)
             ax.set_ylim(*ylim)
             ax.set_xlabel(pl.FEH)
         axes[0].set_ylabel(r"$m_\mathrm{max}\ [M_\odot]$")
         left, right = axes[0].get_position().x0, axes[-1].get_position().x1
         fig.legend(handles=h, loc="upper center", bbox_to_anchor=((left + right) / 2, 0.19),
-                   ncol=3, frameon=False, handlelength=2.2, borderaxespad=0.0,
+                   ncol=4, frameon=False, handlelength=2.2, borderaxespad=0.0,
                    columnspacing=1.8, labelspacing=0.35)
         fig.savefig(OUT / "pisn_lowz.pdf", bbox_inches=None)
         fig.savefig(OUT / "pisn_lowz.png", bbox_inches=None, dpi=150)
@@ -346,57 +353,92 @@ def pisn_lowz(n=100, feh_lim=(-2.2, -0.8), ylim=(20, 80)):
     print(f"pisn_lowz.pdf  ({pl.TEXTWIDTH} in wide)")
 
 
-def mcap_metal_poor(ns=(45, 100), n_post=100, grid_n=400):
-    """The m_cap results of the metal-poor scenarios (DR5), labelled by N_lowZ (detected hosts
-    below [M/H] = LOWZ_CUT per 100, at N = 100): a table (the prior, then each scenario: median
-    and 90% range at N = ns) and a figure of the posteriors at N = n_post (mean of the 10
-    per-catalog KDEs, reflected at the prior bounds), light to dark with N_lowZ; dashed grey:
-    the prior."""
-    cfg0 = load_config(run=POOR[0][0])
+def mcap_metal_poor(ns=SHOW_N, n_post=SCENARIO_N, grid_n=400):
+    """m_cap in the metal-poor scenarios (SCENARIOS), DR4 and DR5. A table: median and central 90%
+    range at every N in ns (catalogs pooled), with the prior as the first row. A figure: one panel
+    per release, the posterior at N = n_post (mean of the 10 per-catalog KDEs, reflected at the
+    prior bounds) for each scenario, light to dark with the share; dashed grey: the prior;
+    dashed black: the truth."""
+    cfg0 = load_config(run=MAIN[0][0] + SCENARIOS[0][0])
     prior = mcap_prior(cfg0)
     lo_p, hi_p = cfg0["priors"]["m_cap"]
+    cell = lambda q: f"{q[1]:.0f} ({q[0]:.0f}--{q[2]:.0f})"
     pq = prior.ppf(np.array(pl.P90) / 100)
-    lines = [r"\begin{tabular}{lcccc}", r"\hline",
-             r" & \multicolumn{2}{c}{$N = %d$} & \multicolumn{2}{c}{$N = %d$} \\" % ns,
-             r"$N_\mathrm{low\,Z}$ per 100 & median & 90\% range & median & 90\% range \\", r"\hline",
-             r"Prior & %.0f & %.0f--%.0f & %.0f & %.0f--%.0f \\" % (pq[1], pq[0], pq[2],
-                                                                 pq[1], pq[0], pq[2])]
+    lines = [r"\begin{tabular}{ll" + "c" * len(ns) + "}", r"\hline",
+             r" & Metal-poor & " + " & ".join(f"$N = {n}$" for n in ns) + r" \\", r"\hline",
+             r"Prior & & " + " & ".join([cell(pq)] * len(ns)) + r" \\"]
     x = np.linspace(lo_p, hi_p, grid_n)
-    # yellow-green to dark blue with N_lowZ (clear of the DR4 blue and DR5 pink)
-    colors = plt.cm.YlGnBu(np.linspace(0.35, 0.95, len(POOR)))
-    fig, ax = plt.subplots(figsize=(3.4, 2.6))
-    handles = ax.plot(x, prior.pdf(x), color=pl.GRAY, lw=1.4, ls="--", label="prior")
-    print(f"{'N_lowZ':>7}" + "".join(f"   N={n}: median [90%]" for n in ns))
-    for (run, _), color in zip(POOR, colors):
-        _, s = scan(run)
-        lowz = N_LOWZ[run]
-        cells, row = [], f"{lowz:7.1f}"
-        for n in ns:
-            q = np.percentile(s["samples"][s["n_detected"] == n][:, :, 3].astype(float), pl.P90)
-            cells.append(f"{q[1]:.0f} & {q[0]:.0f}--{q[2]:.0f}")
-            row += f"   {q[1]:5.1f} [{q[0]:5.1f}, {q[2]:5.1f}]"
-        print(row)
-        lines.append(f"{lowz:.0f} & " + " & ".join(cells) + r" \\")
-        curves = []
-        for v in s["samples"][s["n_detected"] == n_post][:, :, 3].astype(float):
-            k = gaussian_kde(v)
-            curves.append(k(x) + k(2 * lo_p - x) + k(2 * hi_p - x))   # reflection at both bounds
-        handles += ax.plot(x, np.mean(curves, axis=0), color=color, lw=1.6,
-                           label=r"$N_\mathrm{low\,Z} = " + f"{lowz:.0f}$")
+    colors = plt.cm.YlGnBu(np.linspace(0.35, 0.95, len(SCENARIOS)))
+    fig, axes = plt.subplots(1, len(MAIN), figsize=(6.8, 2.6), sharey=True, gridspec_kw={"wspace": 0.06})
+    peak = 0.0
+    for ax, (rel, _) in zip(axes, MAIN):
+        label = STYLE[rel][0]
+        lines.append(r"\hline")
+        handles = ax.plot(x, prior.pdf(x), color=pl.GRAY, lw=1.4, ls="--", label="prior")
+        for k, ((tag, pct), color) in enumerate(zip(SCENARIOS, colors)):
+            _, s = scan(rel + tag)
+            qs = [np.percentile(s["samples"][s["n_detected"] == n][:, :, 3].astype(float), pl.P90)
+                  for n in ns]
+            lines.append((label if k == 0 else "") + rf" & {pct}\% & " + " & ".join(cell(q) for q in qs) + r" \\")
+            print(f"{label} {pct:2d}%: " + "  ".join(f"N={n}: {q[1]:.1f} [{q[0]:.1f}, {q[2]:.1f}]"
+                                                  for n, q in zip(ns, qs)))
+            curves = [kde_in_bounds(v, x, True)
+                      for v in s["samples"][s["n_detected"] == n_post][:, :, 3].astype(float)]
+            mean_curve = np.mean(curves, axis=0)
+            peak = max(peak, mean_curve.max())
+            handles += ax.plot(x, mean_curve, color=color, lw=1.6, label=f"{pct}%")
+        ax.axvline(cfg0["truth"]["m_cap"], color=pl.INK, lw=1.0, ls="--", zorder=1)
+        ax.set_xlim(lo_p, hi_p)
+        ax.xaxis.set_major_locator(MaxNLocator(5, prune="both"))   # no labels at the shared edge
+        ax.yaxis.set_major_locator(NullLocator())
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.set_xlabel(pl.LABELS["m_cap"])
+        ax.text(0.97, 0.93, f"{label}, $N = {n_post}$", transform=ax.transAxes, ha="right", va="top")
+    axes[0].set_ylabel("posterior density")
+    axes[0].set_ylim(0, 1.08 * peak)                  # shared y: room for the tallest curve
     lines += [r"\hline", r"\end{tabular}"]
     (OUT / "mcap_metal_poor.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("mcap_metal_poor.tex")
-    ax.axvline(cfg0["truth"]["m_cap"], color=pl.INK, lw=1.0, ls="--", zorder=1)
-    ax.set_xlim(lo_p, hi_p)
-    ax.set_ylim(0, None)
-    ax.yaxis.set_major_locator(NullLocator())
-    ax.yaxis.set_minor_locator(NullLocator())
-    ax.set_xlabel(pl.LABELS["m_cap"])
-    ax.set_ylabel("posterior density")
-    # legend under the panel (clear of the curves); N_lowZ as in pisn_lowz and the table
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
-              fontsize=7.5, handlelength=1.6, columnspacing=1.0)
-    save(fig, "mcap_metal_poor_posteriors", pl.COLUMN)
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=len(handles),
+               fontsize=9, handlelength=1.6, columnspacing=1.2, title="metal-poor share of detected BHs",
+               title_fontsize=9)
+    save(fig, "mcap_metal_poor_posteriors", pl.TEXTWIDTH)
+
+
+def mcap_metal_poor_by_n(rel="dr4", ns=SHOW_N, grid_n=400):
+    """m_cap posterior in the metal-poor scenarios for one release, one panel per N (mean of the
+    10 per-catalog KDEs, reflected at the prior bounds), light to dark with the share; dashed
+    grey: the prior; dashed black: the truth. Shared y-axis, so the panels compare directly."""
+    cfg0 = load_config(run=rel + SCENARIOS[0][0])
+    prior = mcap_prior(cfg0)
+    lo_p, hi_p = cfg0["priors"]["m_cap"]
+    x = np.linspace(lo_p, hi_p, grid_n)
+    colors = plt.cm.YlGnBu(np.linspace(0.35, 0.95, len(SCENARIOS)))
+    scans = {tag: scan(rel + tag)[1] for tag, _ in SCENARIOS}
+    label = STYLE[rel][0]
+    fig, axes = plt.subplots(1, len(ns), figsize=(10.0, 2.8), sharey=True, gridspec_kw={"wspace": 0.06})
+    peak = 0.0
+    for ax, n in zip(axes, ns):
+        handles = ax.plot(x, prior.pdf(x), color=pl.GRAY, lw=1.4, ls="--", label="prior")
+        for (tag, pct), color in zip(SCENARIOS, colors):
+            s = scans[tag]
+            curve = np.mean([kde_in_bounds(v, x, True)
+                             for v in s["samples"][s["n_detected"] == n][:, :, 3].astype(float)], axis=0)
+            peak = max(peak, curve.max())
+            handles += ax.plot(x, curve, color=color, lw=1.6, label=f"{pct}%")
+        ax.axvline(cfg0["truth"]["m_cap"], color=pl.INK, lw=1.0, ls="--", zorder=1)
+        ax.set_xlim(lo_p, hi_p)
+        ax.xaxis.set_major_locator(MaxNLocator(4, prune="both"))   # no labels at the shared edges
+        ax.yaxis.set_major_locator(NullLocator())
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.set_xlabel(pl.LABELS["m_cap"])
+        ax.text(0.95, 0.93, f"$N = {n}$", transform=ax.transAxes, ha="right", va="top")
+    axes[0].set_ylabel("posterior density")
+    axes[0].set_ylim(0, 1.08 * peak)
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=len(handles),
+               fontsize=9, handlelength=1.6, columnspacing=1.2,
+               title=f"{label}: metal-poor share of detected BHs", title_fontsize=9)
+    save(fig, f"mcap_metal_poor_{rel}", pl.TEXTWIDTH)
 
 
 def credible_level(xy, point, grid):
@@ -432,7 +474,7 @@ def rapid_vs_delayed(lims=((7.0, 25.0), (-60.0, 10.0))):
                       range=list(lims), color=color, plot_datapoints=False, plot_density=False,
                       fill_contours=False, no_fill_contours=True, contour_kwargs={"linewidths": 1.4})
         handles.append(plt.Line2D([], [], color=color, lw=1.4, label=f"{label}, $N = {n}$"))
-        for nn in sorted({n, 100}):
+        for nn in sorted({n, SHOW_N[-1]}):
             xy_n = cap_samples(s, nn)[:, [i_m0, i_b]]
             lev = credible_level(xy_n, (DELAYED_TRUTH["m0"], DELAYED_TRUTH["beta"]), grid)
             print(f"  {label}, N = {nn}: delayed values on the {100 * lev:.1f}% region; "
@@ -454,28 +496,33 @@ def rapid_vs_delayed(lims=((7.0, 25.0), (-60.0, 10.0))):
     save(fig, "rapid_vs_delayed", pl.COLUMN)
 
 
-def count_lowz(n=100):
-    """Rebuild the scan catalogs of LOWZ_RUNS at N = n from their seeds and count the detected
-    hosts below LOWZ_CUT (and below -1, which must match the saved n_poor)."""
+def count_lowz():
+    """Rebuild every scan catalog from its seed (no fit) and print the mean number and share of
+    detected hosts below LOWZ_CUT, per run and N. The count below -1 must match the saved n_poor."""
+    import copy
     import importlib.util
 
     from lib_mock import load_pool, make_catalog
     spec = importlib.util.spec_from_file_location("scans", ROOT / "scripts" / "05_scans.py")
     scans = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scans)
-    for run, _ in POOR:
-        cfg = load_config(run=run)
-        blocks, _ = scans.scan_seeds(cfg)
-        k = cfg["scan"]["n_detected"].index(n)
-        stars = load_pool(cfg)
-        cfg["catalog"]["n_detected"] = n
-        low, poor = [], []
-        for seed in blocks[k]:
-            cat, _, _ = make_catalog(cfg, np.random.default_rng(int(seed)), stars)
-            low.append(int((cat["feh"] < LOWZ_CUT).sum()))
-            poor.append(int((cat["feh"] <= -1).sum()))
-        print(f"{run:12s} N = {n}: below {LOWZ_CUT}: mean {np.mean(low):.1f} {low}; "
-              f"below -1: {poor}")
+    for rel, _ in MAIN:
+        for tag in [""] + [t for t, _ in SCENARIOS]:
+            cfg, s = scan(rel + tag)
+            blocks, _ = scans.scan_seeds(cfg)
+            stars = load_pool(cfg)
+            row = f"{rel + tag:8s}"
+            for k, n in enumerate(cfg["scan"]["n_detected"]):
+                c = copy.deepcopy(cfg)
+                c["catalog"]["n_detected"] = n
+                low, poor = [], []
+                for seed in blocks[k]:
+                    cat, _, _ = make_catalog(c, np.random.default_rng(int(seed)), stars)
+                    low.append(int((cat["feh"] < LOWZ_CUT).sum()))
+                    poor.append(int((cat["feh"] <= -1).sum()))
+                ok = poor == list(s["n_poor"][s["n_detected"] == n])
+                row += f"  N={n}: {np.mean(low):5.1f} ({np.mean(low) / n:5.1%}){'' if ok else ' MISMATCH'}"
+            print(row, flush=True)
 
 
 def main():
@@ -485,7 +532,9 @@ def main():
     posteriors_sigma_vs_n()
     corner_dr4_dr5()
     edge_vs_cosmic()
+    edge_vs_cosmic("pisn", "edge_vs_cosmic_pisn")
     mcap_metal_poor()
+    mcap_metal_poor_by_n("dr4")
     pisn_lowz()
     rapid_vs_delayed()
 

@@ -32,11 +32,11 @@ fixed:
 # environment variable PISN_POOL overrides it (e.g. on a cluster).
 companions:
   extract: data/dr3_flame_pool.npz
-  # Metal-poor share of the pool: null = the real pool (1.9% below [M/H] = -1). A number f
-  # keeps every star below poor_cut and a random subset of the others, so that a share f is
-  # metal-poor (lib_mock.thin_pool). Used by the dr5_poor* runs.
+  # Metal-poor scenarios: null = the real pool (0.76% below [M/H] = -1.31). A number s keeps
+  # every star below poor_cut and a random subset of the others, so that a share s of the pool
+  # lies below it (lib_mock.thin_pool). Used by the *_f10 ... *_f50 runs.
   poor_fraction: null
-  poor_cut: -1.0
+  poor_cut: -1.31
 
 # Number of detected systems per catalog (overwritten by scan.n_detected in the scans)
 catalog:
@@ -80,7 +80,7 @@ priors:
   alpha: [-2.0, 8.0]
   m0: [5.0, 100.0]
   beta: [-60.0, 60.0]
-  m_cap: [30.0, 60.0]   # Msun, flat (45 +- 15)
+  m_cap: [30.0, 100.0]  # Msun, flat
   m0c: [5.0, 100.0]
 
 # Selection function: epsilon = the detected fraction of the population, averaged over every
@@ -97,7 +97,7 @@ n_grid: 64
 
 # Scans: 10 catalogs at each N, each fitted with dynesty
 scan:
-  n_detected: [3, 5, 10, 20, 30, 45, 70, 100]
+  n_detected: [30, 45, 100, 300]
   n_mocks: 10
 
 # Parallel fits: SLURM_CPUS_PER_TASK on a cluster, else this, else every core
@@ -113,21 +113,39 @@ runs:
   dr5:
     gaia: {release: DR5}
     paths: {scan: results/dr5.npz}
-  # Metal-poor scenarios (stand-in for metal-poor stars hosting BHs more often): DR5 with the
-  # pool thinned to a share of 30, 50, 70 or 90% below [M/H] = -1
-  dr5_poor30:
+  # Metal-poor scenarios: a share f = 10, 20, 30 or 50% of the DETECTED hosts below
+  # [M/H] = -1.31 (where the reference line meets m_cap). poor_fraction is the pool share s that
+  # gives f, from the detection probabilities p of pool stars below / above -1.31 (DR4
+  # 0.283 / 0.581, DR5 0.421 / 0.762):  s = f p_rich / (f p_rich + (1 - f) p_poor).
+  dr4_f10:
+    gaia: {release: DR4}
+    companions: {poor_fraction: 0.1858}
+    paths: {scan: results/dr4_f10.npz}
+  dr4_f20:
+    gaia: {release: DR4}
+    companions: {poor_fraction: 0.3392}
+    paths: {scan: results/dr4_f20.npz}
+  dr4_f30:
+    gaia: {release: DR4}
+    companions: {poor_fraction: 0.4681}
+    paths: {scan: results/dr4_f30.npz}
+  dr4_f50:
+    gaia: {release: DR4}
+    companions: {poor_fraction: 0.6725}
+    paths: {scan: results/dr4_f50.npz}
+  dr5_f10:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.3}
-    paths: {scan: results/dr5_poor30.npz}
-  dr5_poor50:
+    companions: {poor_fraction: 0.1675}
+    paths: {scan: results/dr5_f10.npz}
+  dr5_f20:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.5}
-    paths: {scan: results/dr5_poor50.npz}
-  dr5_poor70:
+    companions: {poor_fraction: 0.3116}
+    paths: {scan: results/dr5_f20.npz}
+  dr5_f30:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.7}
-    paths: {scan: results/dr5_poor70.npz}
-  dr5_poor90:
+    companions: {poor_fraction: 0.4369}
+    paths: {scan: results/dr5_f30.npz}
+  dr5_f50:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.9}
-    paths: {scan: results/dr5_poor90.npz}
+    companions: {poor_fraction: 0.6442}
+    paths: {scan: results/dr5_f50.npz}

@@ -10,8 +10,9 @@ hierarchical Bayesian analysis that includes the selection effects.
 
 **Model.** At metallicity [M/H], BH masses follow
 `p(m | [M/H]) ∝ m^-α S(m; m_min, δm) Θ(m_max - m)`, with
-`m_max = [L^-n + m_cap^-n]^(-1/n)` and `L = m0 + β [M/H]`.
-The free parameters are α, m0, β and m_cap. m_min, δm and n = 40 are fixed.
+`m_max = [L^-n + m_PI^-n]^(-1/n)` and `L = m0 + β [M/H]`, where m_PI is the ceiling set by
+pair instability. The free parameters are α, m0, β and m_PI. m_min, δm and n = 40 are fixed.
+In the code and in `config.yaml`, m_PI is called `m_cap`.
 
 ## Layout
 

@@ -33,7 +33,7 @@ TAG = "line" if LINE else ("cap" if SMOOTH_N == 0 else f"cap_n{SMOOTH_N:g}")
 DELTA_M = 0.5
 CALIBRATION_PRIORS = {"m_cap": [20.0, 100.0]}      # as in the paper's calibration
 LABELS = [r"$\alpha$", r"$m_0\ [M_\odot]$", r"$\beta\ [M_\odot\,\mathrm{dex}^{-1}]$",
-          r"$m_\mathrm{cap}\ [M_\odot]$"][:len(NAMES)]
+          r"$m_\mathrm{PI}\ [M_\odot]$"][:len(NAMES)]
 
 
 def main():
