@@ -15,11 +15,21 @@ seed: 42
 # Reference ("true") values used to draw the mock catalogs (scripts/04_calibrate.py, rapid
 # recipe): alpha, m0, beta from the fit without the ceiling (`rapid line`), m_cap from the
 # fit with it (`rapid n=40`, highest-likelihood point; its 90% interval is 44.2-90.7).
+# 2026-12-02: the reference population has a metallicity-dependent slope,
+# alpha(Z) = alpha + alpha1 [M/H], from `rapid n=40 slope` (highest-likelihood point).
+# 2026-12-03: calibrated on COSMIC BHs with [M/H] <= 0 only (companions.feh_max): ln Z higher by
+# 37.6 than with constant alpha (323 with all BHs, mostly from the flat metal-rich tail).
+# The 19 Gaia DR4 BHs at [M/H] <= 0 prefer the same (dr4_fit/fit_dr4.py None slope per_star:
+# alpha 3.7, alpha1 3.3 [1.2-4.8], ln Z higher by 2.65 than with constant alpha).
+# Previous, constant-alpha reference: alpha 1.55, m0 13.26, beta -24.31, m_cap 45.14.
 truth:
-  alpha: 1.55
-  m0: 13.26       # Msun, L at [M/H] = 0
-  beta: -24.31    # Msun per dex
-  m_cap: 45.14    # Msun, ceiling (pair-instability limit)
+  # COSMIC rapid calibration on BHs with [M/H] < 0 (04_calibrate.py rapid n=40 slope, best fit).
+  # All COSMIC BHs gave alpha 2.43, alpha1 2.19, m0 13.20, beta -24.39, m_cap 43.76 (results/full_feh/).
+  alpha: 1.33     # slope at [M/H] = 0
+  alpha1: 0.84    # d alpha / d[M/H]: flatter at low metallicity
+  m0: 9.17        # Msun, L at [M/H] = 0
+  beta: -28.08    # Msun per dex
+  m_cap: 43.69    # Msun, ceiling (pair-instability limit)
 
 # Not fitted: kept at these values in the mocks and in the fit
 fixed:
@@ -32,11 +42,14 @@ fixed:
 # environment variable PISN_POOL overrides it (e.g. on a cluster).
 companions:
   extract: data/dr3_flame_pool.npz
-  # Metal-poor scenarios: null = the real pool (0.76% below [M/H] = -1.31). A number s keeps
+  # Metal-poor scenarios: null = the real pool (0.86% below [M/H] = -1.31 at [M/H] <= 0). A number s keeps
   # every star below poor_cut and a random subset of the others, so that a share s of the pool
   # lies below it (lib_mock.thin_pool). Used by the *_f10 ... *_f50 runs.
   poor_fraction: null
   poor_cut: -1.31
+  # Analysis range: only hosts with [M/H] <= feh_max (pool, mocks, DR4 fit). COSMIC's maximum
+  # BH mass flattens near 8.6 Msun above solar, which the straight line cannot follow.
+  feh_max: 0.0
 
 # Number of detected systems per catalog (overwritten by scan.n_detected in the scans)
 catalog:
@@ -76,13 +89,13 @@ errors:
 # to m0 at [M/H] = 0 (lib_model.run_nested).
 fit:
   center: catalog
-  alpha_slope: false    # true: also fit alpha1, alpha(Z) = alpha + alpha1 [M/H]
+  alpha_slope: true     # also fit alpha1, alpha(Z) = alpha + alpha1 [M/H] (false: constant alpha)
 
 # Priors: flat inside these bounds (m0c replaces m0 when fit.center = catalog)
 priors:
   alpha: [-2.0, 8.0]
   m0: [5.0, 100.0]
-  beta: [-60.0, 60.0]
+  beta: [-60.0, 0.0]   # Msun per dex; <= 0: m_max never falls toward low [M/H], as in every COSMIC prescription
   m_cap: [30.0, 100.0]  # Msun, flat
   m0c: [5.0, 100.0]
   alpha1: [-5.0, 5.0]   # dalpha / d[M/H], used only when fit.alpha_slope is true
@@ -119,42 +132,55 @@ runs:
     paths: {scan: results/dr5.npz}
   # Metal-poor scenarios: a share f = 10, 20, 30 or 50% of the DETECTED hosts below
   # [M/H] = -1.31 (where the reference line meets m_cap). poor_fraction is the pool share s that
-  # gives f, from the detection probabilities p of pool stars below / above -1.31 (DR4
-  # 0.283 / 0.581, DR5 0.421 / 0.762):  s = f p_rich / (f p_rich + (1 - f) p_poor).
+  # gives f, from the detection probabilities p of pool stars below / above -1.31:
+  # s = f p_rich / (f p_rich + (1 - f) p_poor). Recomputed 2026-12-03 for the 4400 d caps, the
+  # alpha(Z) reference and [M/H] <= 0 (dr4_fit/scenario_shares.py): DR4 0.417 / 0.748, DR5
+  # 0.466 / 0.765 (was DR4 0.283 / 0.581, DR5 0.421 / 0.762 with the 2000 / 4000 d caps and
+  # constant alpha).
   dr4_f10:
     gaia: {release: DR4}
-    companions: {poor_fraction: 0.1858}
+    companions: {poor_fraction: 0.1661}
     paths: {scan: results/dr4_f10.npz}
   dr4_f20:
     gaia: {release: DR4}
-    companions: {poor_fraction: 0.3392}
+    companions: {poor_fraction: 0.3095}
     paths: {scan: results/dr4_f20.npz}
   dr4_f30:
     gaia: {release: DR4}
-    companions: {poor_fraction: 0.4681}
+    companions: {poor_fraction: 0.4345}
     paths: {scan: results/dr4_f30.npz}
   dr4_f50:
     gaia: {release: DR4}
-    companions: {poor_fraction: 0.6725}
+    companions: {poor_fraction: 0.6420}
     paths: {scan: results/dr4_f50.npz}
   dr5_f10:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.1675}
+    companions: {poor_fraction: 0.1543}
     paths: {scan: results/dr5_f10.npz}
   dr5_f20:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.3116}
+    companions: {poor_fraction: 0.2910}
     paths: {scan: results/dr5_f20.npz}
   dr5_f30:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.4369}
+    companions: {poor_fraction: 0.4130}
     paths: {scan: results/dr5_f30.npz}
   dr5_f50:
     gaia: {release: DR5}
-    companions: {poor_fraction: 0.6442}
+    companions: {poor_fraction: 0.6214}
     paths: {scan: results/dr5_f50.npz}
   # The previous DR4 period cap (about one baseline, 2000 d; periods 100-4000 d)
   dr4_p2000:
     gaia: {release: DR4, max_period_days: {DR4: 2000}}
     orbits: {period_days: [100, 4000]}
     paths: {scan: results/dr4_p2000.npz}
+  # Bias check: the alpha(Z) reference population fitted with a constant alpha
+  dr5_fitconst:
+    gaia: {release: DR5}
+    fit: {alpha_slope: false}
+    paths: {scan: results/dr5_fitconst.npz}
+  dr5_f20_fitconst:
+    gaia: {release: DR5}
+    companions: {poor_fraction: 0.2910}
+    fit: {alpha_slope: false}
+    paths: {scan: results/dr5_f20_fitconst.npz}

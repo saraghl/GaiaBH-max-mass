@@ -95,8 +95,14 @@ def thin_pool(stars, cfg):
     pool is metal-poor. Both the mock hosts and epsilon then use this pool, so the fit stays
     consistent. Meaning: a metal-poor star is (f / (1 - f)) / (f0 / (1 - f0)) times more likely
     to host a BH than in the real pool (share f0). The metal-rich stars kept are a random
-    subset, so their distances, magnitudes and masses are unchanged. f = null: no thinning."""
+    subset, so their distances, magnitudes and masses are unchanged. f = null: no thinning.
+    With companions.feh_max set, stars above it are dropped first (the analysis range)."""
     comp = cfg["companions"]
+    fmax = comp.get("feh_max")
+    if fmax is not None:            # analysis range: drop every pool star above feh_max
+        n = len(stars["feh"])
+        cut = np.isfinite(stars["feh"]) & (stars["feh"] <= fmax)
+        stars = {k: (v[cut] if np.ndim(v) and len(v) == n else v) for k, v in stars.items()}
     f = comp.get("poor_fraction")
     if not f:
         return stars
@@ -201,6 +207,8 @@ def geometry_nodes(ecc_lo, ecc_hi, n_nodes=40, n_draws=200_000):
 #         parallax / sigma_parallax > 5,  a0 / sigma_a0 > 5
 #     dr3 (the DR3 acceptance cuts, Halbwachs+23; Lam Table 1):
 #         parallax / sigma_parallax > 20000 d / P,  a0 / sigma_a0 > max(5, 158 / sqrt(P / d))
+# Optional gaia.min_mass_function (Msun): the astrometric mass function of a dark companion,
+#     f_M = m^3 / (m + m_star)^2, above it (the DR4 BH search, Gaia Collaboration 2026: 2 Msun).
 # In both, the period below the per-release limit, and if config gaia.ruwe_min is set,
 # the predicted ruwe above it (Lam Eqs. 3 and 4): this is where the orbital plane enters.
 # The cuts use the true values (the expected signal-to-noise), not a noisy realisation.
@@ -213,8 +221,18 @@ def sigma_parallax(parallax_error_dr3, gaia, release):
     return parallax_error_dr3 * np.sqrt(months["DR3"] / months[release])
 
 
+def mass_function_ok(m_bh, m_star, gaia):
+    """True where the astrometric mass function m^3 / (m + m_star)^2 passes
+    gaia.min_mass_function (always True when it is not set)."""
+    f_min = gaia.get("min_mass_function")
+    if not f_min:
+        return np.ones(np.broadcast(m_bh, m_star).shape, dtype=bool)
+    return m_bh**3 / (m_bh + m_star) ** 2 > f_min
+
+
 def detected(systems, gaia, release):
-    """Boolean mask: which systems pass the detection cuts."""
+    """Boolean mask: which systems pass the detection cuts. The mass-function cut needs
+    m_bh and m_star in `systems` (skipped where they are absent)."""
     sig_par = sigma_parallax(systems["parallax_error"], gaia, release)
     sig_a0 = gaia["sigma_a0_over_sigma_parallax"] * sig_par
     period = systems["period"]
@@ -229,6 +247,8 @@ def detected(systems, gaia, release):
     if gaia.get("ruwe_min"):
         dtheta = delta_theta(systems["a0"], systems["cos_i"], systems["ecc"], systems["omega"])
         passed = passed & (predicted_ruwe(dtheta, systems["g_mag"]) > gaia["ruwe_min"])
+    if gaia.get("min_mass_function") and "m_bh" in systems:
+        passed = passed & mass_function_ok(systems["m_bh"], systems["m_star"], gaia)
     return passed
 
 
@@ -288,7 +308,8 @@ def selection_function(cat, cfg, rng):
                     "period": period,
                     "a0": wobble_mas(m_grid[:, None], m_star[i], period, cat["parallax"][i]),
                     "ecc": orbits["ecc"][None, :], "cos_i": orbits["cos_i"][None, :],
-                    "omega": orbits["omega"][None, :]}
+                    "omega": orbits["omega"][None, :],
+                    "m_bh": m_grid[:, None], "m_star": m_star[i]}
         if "g_mag" in cat:
             injected["g_mag"] = cat["g_mag"][i]
         pdet[i] = detected(injected, gaia, gaia["release"]).mean(axis=1)
@@ -349,7 +370,7 @@ def pdet_orbit_average(parallax, parallax_error, m_star, m_grid, cfg, g_mag=None
         else:
             frac = share_above(p_cut)
     parallax_ok = parallax > 0 if dr3 else parallax / sig_par > gaia["min_parallax_snr"]
-    return np.where(parallax_ok, frac, 0.0)
+    return np.where(parallax_ok & mass_function_ok(m, m_s, gaia), frac, 0.0)
 
 
 def pool_selection_table(stars, cfg, chunk=50_000):
@@ -467,6 +488,7 @@ def simulate_systems(stars, idx, cfg, rng):
     sys_["m_star"] = (stars["m_star"][idx].astype(float) if "m_star" in stars
                       else np.full(len(idx), float(orb["m_star"])))
     sys_["a0"] = wobble_mas(sys_["m_true"], sys_["m_star"], sys_["period"], sys_["parallax"])
+    sys_["m_bh"] = sys_["m_true"]                      # for the optional mass-function cut
     sys_["detected"] = (detected(sys_, gaia, gaia["release"]) if gaia["selection"]
                         else np.ones(len(idx), bool))
     return sys_
@@ -520,7 +542,7 @@ def add_errors(cat, cfg, rng):
 def make_catalog(cfg, rng, stars=None):
     """Detected mock catalog; returns (catalog, mass samples or None, candidates tried)."""
     if stars is None:
-        stars = load_stars(cfg["companions"]["extract"])
+        stars = load_pool(cfg)
     pool = np.flatnonzero(np.isfinite(stars["feh"]))
     sys_, tried = draw_detected(stars, pool, cfg["catalog"]["n_detected"], cfg, rng)
     cat = {k: v for k, v in sys_.items() if k != "detected"}

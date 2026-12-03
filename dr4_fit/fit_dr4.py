@@ -8,8 +8,13 @@ Masses: split log-normal posterior samples from the table's asymmetric errors.
 Selection: our DR4 selection (epsilon over the pool), with the pool thinned to a metal-poor
 share f (companions.poor_fraction; None = real pool).
 
-    python dr4_fit/fit_dr4.py [f] [slope]      from the repository root
-    slope: also fit alpha1, alpha(Z) = alpha + alpha1 [M/H]
+    python dr4_fit/fit_dr4.py [f] [slope] [per_star] [dr3] [fm=2]     from the repository root
+    slope:    also fit alpha1, alpha(Z) = alpha + alpha1 [M/H]
+    per_star: per-star selection (P_det of each DR4 host), not epsilon over the pool
+    dr3:      the DR3 acceptance cuts (gaia.cuts = dr3) in place of the loose ones
+    fm=X:     astrometric mass function above X Msun (gaia.min_mass_function; DR4 used 2)
+    drop=A,B: leave these BHs out (e.g. drop=BH3)
+    with_sdb: also keep the BHs around hot subdwarfs (BH6, BH10), whose XP [M/H] is less reliable
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -24,22 +29,42 @@ from lib_mock import load_config, load_stars, thin_pool, pool_selection_table, f
 from lib_model import run_nested, PARAM_NAMES, PARAM_NAMES_SLOPE  # noqa
 
 HERE = Path(__file__).resolve().parent
+FLAGS = ("slope", "per_star", "dr3")
 SLOPE = "slope" in sys.argv[1:]
-args = [a for a in sys.argv[1:] if a != "slope"]
+PER_STAR = "per_star" in sys.argv[1:]
+DR3_CUTS = "dr3" in sys.argv[1:]
+FM = next((float(a[3:]) for a in sys.argv[1:] if a.startswith("fm=")), None)
+DROP = next((a[5:].split(",") for a in sys.argv[1:] if a.startswith("drop=")), [])
+WITH_SDB = "with_sdb" in sys.argv[1:]
+args = [a for a in sys.argv[1:] if a not in FLAGS + ("with_sdb",) and not a.startswith(("fm=", "drop="))]
 f = None if not args or args[0] == "None" else float(args[0])
+TAG = f"f{f}" + "".join(f"_{x}" for x, on in (("slope", SLOPE), ("per_star", PER_STAR),
+                                              ("dr3", DR3_CUTS), ("sdb", WITH_SDB)) if on) + (f"_fm{FM:g}" if FM else "")
+TAG += "".join(f"_no{d}" for d in DROP)
 NAMES = PARAM_NAMES_SLOPE if SLOPE else PARAM_NAMES
 
 t = pd.read_csv(HERE / "dr4_sample.csv")
 a = pd.read_csv(HERE / "dr4_bh_andrae.csv")[["name", "period_d", "mh_table", "mh_xgboost"]]
 t = t.merge(a, on="name")
-keep = (t.host == "star") & t.type.isin(["O", "A"]) & (t.period_d > 100) & (t.period_d < 4400)
+keep = t.host.isin(["star", "sdB"] if WITH_SDB else ["star"]) & ~t.name.isin(DROP) & t.type.isin(["O", "A"]) & (t.period_d > 100) & (t.period_d < 4400)
 t = t[keep].reset_index(drop=True)
 feh = t.mh_xgboost.fillna(t.mh_table).clip(upper=0.25).to_numpy(float)
 print(f"{len(t)} BHs: {', '.join(t.name)}")
 print(f"  [M/H] < -1: {list(t.name[feh < -1])};  < -1.31: {list(t.name[feh < -1.31])}")
 
 cfg = load_config(run="dr4")
+fmax = cfg["companions"].get("feh_max")
+if fmax is not None and np.any(feh > fmax):
+    print(f"  dropped above [M/H] = {fmax}: {list(t.name[feh > fmax])}")
+    t, feh = t[feh <= fmax].reset_index(drop=True), feh[feh <= fmax]
 cfg["companions"]["poor_fraction"] = f
+if PER_STAR:
+    cfg["selection_function"]["method"] = "per_star"
+if DR3_CUTS:
+    cfg["gaia"]["cuts"] = "dr3"
+if FM:
+    cfg["gaia"]["min_mass_function"] = FM
+print(f"variant {TAG}")
 stars = thin_pool(load_stars(cfg["companions"]["extract"]), cfg)
 table = pool_selection_table(stars, cfg)
 
@@ -84,5 +109,5 @@ poor = x < -1
 share = eps_bin[poor].sum() / eps_bin.sum()
 print(f"detected share below -1 for this pool: {share:.3f}   (DR4: {np.sum(feh < -1)}/{len(feh)} = "
       f"{np.mean(feh < -1):.3f})")
-np.savez(HERE / f"fit_dr4_f{f}{'_slope' if SLOPE else ''}.npz", samples=flat, names=NAMES, logz=logz, feh=feh, m=m, f=np.nan if f is None else f,
+np.savez(HERE / f"fit_dr4_{TAG}.npz", samples=flat, names=NAMES, logz=logz, feh=feh, m=m, f=np.nan if f is None else f,
          share_poor=share)
