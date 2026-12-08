@@ -100,4 +100,4 @@ The figures go to `figures/` unless `PISN_FIGDIR` is set.
 
 ## Citation
 
-If you use this code, please cite the paper (reference to be added).
+If you use this code, please cite the paper: ([arXiv](https://arxiv.org/abs/2612.10168))
