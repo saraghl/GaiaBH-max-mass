@@ -1,7 +1,7 @@
 # GaiaBH-max-mass
 
 Code for *From stellar winds to pair instability: the metallicity-dependent maximum black-hole
-mass from Gaia DR4 and DR5* by S. Gholamhoseinian and D. Wadekar (arXiv link to be added).
+mass from Gaia DR4 and DR5* by S. Gholamhoseinian and D. Wadekar ([arXiv link to be added](https://arxiv.org/abs/2612.10168)).
 
 Gaia finds dormant black holes (BHs) in binaries with a luminous star. The spectrum of that star
 gives the metallicity of the system. We use these systems to measure how the maximum BH mass
